@@ -20,11 +20,12 @@
         "dflydev/hawk": "*"
     },
     "autoload": {
-        "psr-0": {
-            "Dflydev\\Hawk": "src"
+        "psr-4": {
+            "Dflydev\\Hawk\\": "src/Dflydev/Hawk/"
         }
     },
     "require": {
+        "php": "^8.4",
         "paragonie/random-lib": "^2.0"
     },
     "require-dev": {
@@ -33,7 +34,7 @@
     },
     "extra": {
         "branch-alias": {
-            "dev-master": "1.0.x-dev"
+            "dev-master": "2.0.x-dev"
         }
     }
 }
