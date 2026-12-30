@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Client;
 
 use Dflydev\Hawk\Crypto\Crypto;
@@ -8,57 +10,56 @@ use Dflydev\Hawk\Nonce\NonceProviderInterface;
 use Dflydev\Hawk\Time\DefaultTimeProviderFactory;
 use Dflydev\Hawk\Time\TimeProviderInterface;
 
+/**
+ * @phpstan-consistent-constructor
+ */
 class ClientBuilder
 {
-    private $crypto;
-    private $timeProvider;
-    private $nonceProvider;
-    private $localtimeOffset = 0;
+    private ?Crypto $crypto = null;
+    private ?TimeProviderInterface $timeProvider = null;
+    private ?NonceProviderInterface $nonceProvider = null;
+    private int $localtimeOffset = 0;
 
-    public function setCrypto(Crypto $crypto)
+    public function setCrypto(Crypto $crypto): static
     {
         $this->crypto = $crypto;
 
         return $this;
     }
 
-    public function setTimeProvider(TimeProviderInterface $timeProvider)
+    public function setTimeProvider(TimeProviderInterface $timeProvider): static
     {
         $this->timeProvider = $timeProvider;
 
         return $this;
     }
 
-    public function setNonceProvider(NonceProviderInterface $nonceProvider)
+    public function setNonceProvider(NonceProviderInterface $nonceProvider): static
     {
         $this->nonceProvider = $nonceProvider;
 
         return $this;
     }
 
-    public function setLocaltimeOffset($localtimeOffset = null)
+    public function setLocaltimeOffset(?int $localtimeOffset = null): static
     {
-        $this->localtimeOffset = $localtimeOffset;
+        $this->localtimeOffset = $localtimeOffset ?? 0;
 
         return $this;
     }
 
-    public function build()
+    public function build(): Client
     {
-        $crypto = $this->crypto ?: new Crypto;
-        $timeProvider = $this->timeProvider ?: DefaultTimeProviderFactory::create();
-        $nonceProvider = $this->nonceProvider ?: DefaultNonceProviderFactory::create();
-
         return new Client(
-            $crypto,
-            $timeProvider,
-            $nonceProvider,
+            $this->crypto ?? new Crypto(),
+            $this->timeProvider ?? DefaultTimeProviderFactory::create(),
+            $this->nonceProvider ?? DefaultNonceProviderFactory::create(),
             $this->localtimeOffset
         );
     }
 
-    public static function create()
+    public static function create(): static
     {
-        return new static;
+        return new static();
     }
 }

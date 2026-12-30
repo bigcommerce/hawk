@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<ruleset name="hawk">
+    <description>PSR-12 coding standard</description>
+    <arg name="colors"/>
+    <arg value="sp"/>
+    <file>src</file>
+    <file>tests</file>
+    <rule ref="PSR12"/>
+    <!-- Test vectors and fluent assertions are easier to read on one line. -->
+    <rule ref="Generic.Files.LineLength">
+        <exclude-pattern>tests/*</exclude-pattern>
+    </rule>
+</ruleset>

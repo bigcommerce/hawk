@@ -1,28 +1,36 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Header;
 
 class HeaderFactory
 {
-    public static function create($fieldName, ?array $attributes = null)
+    /**
+     * @param array<string, int|string|null> $attributes
+     */
+    public static function create(string $fieldName, array $attributes = []): Header
     {
         $fieldValue = 'Hawk';
 
-        if (null !== $attributes) {
-            $index = 0;
-            foreach ($attributes as $key => $value) {
-                if ($index++ > 0) {
-                    $fieldValue .= ',';
-                }
-
-                $fieldValue .= ' '.$key.'="'.$value.'"';
+        $index = 0;
+        foreach ($attributes as $key => $value) {
+            if ($index++ > 0) {
+                $fieldValue .= ',';
             }
+
+            $fieldValue .= ' ' . $key . '="' . $value . '"';
         }
 
         return new Header($fieldName, $fieldValue, $attributes);
     }
 
-    public static function createFromString($fieldName, $fieldValue, ?array $requiredKeys = null)
+    /**
+     * @param list<string>|null $requiredKeys
+     * @throws NotHawkAuthorizationException
+     * @throws FieldValueParserException
+     */
+    public static function createFromString(string $fieldName, string $fieldValue, ?array $requiredKeys = null): Header
     {
         return static::create(
             $fieldName,
@@ -30,14 +38,16 @@ class HeaderFactory
         );
     }
 
-    public static function createFromHeaderObjectOrString($fieldName, $headerObjectOrString, $onError)
+    /**
+     * @throws NotHawkAuthorizationException
+     * @throws FieldValueParserException
+     */
+    public static function createFromHeaderObjectOrString(string $fieldName, Header|string $header): Header
     {
-        if (is_string($headerObjectOrString)) {
-            return static::createFromString($fieldName, $headerObjectOrString);
-        } elseif ($headerObjectOrString instanceof Header) {
-            return $headerObjectOrString;
-        } else {
-            call_user_func($onError);
+        if ($header instanceof Header) {
+            return $header;
         }
+
+        return static::createFromString($fieldName, $header);
     }
 }

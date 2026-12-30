@@ -9,7 +9,36 @@ Hawk — A PHP Implementation
 Installation
 ------------
 
-Through [Composer][1] as [dflydev/hawk][2].
+Through [Composer][1] as [bigcommerce/hawk][2]. This is a maintenance fork of
+[dflydev/hawk](https://github.com/dflydev/dflydev-hawk).
+
+```
+composer require bigcommerce/hawk
+```
+
+Requires PHP 8.4 or newer and has no runtime dependencies.
+
+### Upgrading from 1.x
+
+2.0 is a modernisation release. The signing and verification behaviour is
+unchanged, but the API is now strictly typed:
+
+ * PHP 8.4+ is required, and all files use `declare(strict_types=1)`.
+ * Method parameters and return values are typed, so classes that extend or
+   implement the library's classes and interfaces need matching signatures.
+   `ClientInterface` now also declares `createBewit()` and `ServerInterface`
+   declares `authenticateBewit()`.
+ * `bigcommerce/hawk` no longer `replace`s `dflydev/hawk`.
+ * `paragonie/random-lib` is no longer used. `NonceProvider` takes an optional
+   length instead of a `RandomLib\Generator` and uses `random_int()`.
+ * `Server::authenticate()` and `Server::authenticateBewit()` throw an
+   `UnauthorizedException` (instead of a `TypeError` or PHP warnings) for
+   unknown credentials and malformed bewits.
+ * `HeaderFactory::createFromHeaderObjectOrString()` no longer takes an
+   `$onError` callback; passing anything other than a `Header` or string is a
+   `TypeError`.
+ * Client and server URIs may be a `string` or a `\Stringable` (for example a
+   PSR-7 `UriInterface`). Relative URIs throw an `InvalidArgumentException`.
 
 
 Client
@@ -546,14 +575,18 @@ License
 MIT, see LICENSE.
 
 
-Community
----------
+Development
+-----------
 
-If you have questions or want to help out, join us in **#dflydev** on
-**irc.freenode.net**.
+```
+composer install
+vendor/bin/phpunit        # tests
+vendor/bin/phpstan        # static analysis (level max)
+vendor/bin/phpcs          # coding standard (PSR-12)
+```
 
 
 [0]: https://github.com/hueniverse/hawk
 [1]: http://getcomposer.org/
-[2]: http://packagist.org/packages/dflydev/hawk
+[2]: https://packagist.org/packages/bigcommerce/hawk
 [3]: https://github.com/hueniverse/oz

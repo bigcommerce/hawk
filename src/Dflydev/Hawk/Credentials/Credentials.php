@@ -1,31 +1,29 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Credentials;
 
 class Credentials implements CredentialsInterface
 {
-    private $key;
-    private $algorithm;
-    private $id;
-
-    public function __construct($key, $algorithm = 'sha256', $id = null)
-    {
-        $this->key = $key;
-        $this->algorithm = $algorithm;
-        $this->id = $id;
+    public function __construct(
+        private readonly string $key,
+        private readonly string $algorithm = 'sha256',
+        private readonly ?string $id = null,
+    ) {
     }
 
-    public function id()
+    public function id(): ?string
     {
         return $this->id;
     }
 
-    public function key()
+    public function key(): string
     {
         return $this->key;
     }
 
-    public function algorithm()
+    public function algorithm(): string
     {
         return $this->algorithm;
     }

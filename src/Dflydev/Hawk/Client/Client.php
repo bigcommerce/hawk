@@ -1,10 +1,13 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Client;
 
 use Dflydev\Hawk\Credentials\CredentialsInterface;
 use Dflydev\Hawk\Crypto\Artifacts;
 use Dflydev\Hawk\Crypto\Crypto;
+use Dflydev\Hawk\Crypto\Options;
 use Dflydev\Hawk\Header\Header;
 use Dflydev\Hawk\Header\HeaderFactory;
 use Dflydev\Hawk\Nonce\NonceProviderInterface;
@@ -12,64 +15,39 @@ use Dflydev\Hawk\Time\TimeProviderInterface;
 
 class Client implements ClientInterface
 {
-    private $crypto;
-    private $timeProvider;
-    private $nonceProvider;
-    private $localtimeOffset;
-
-    /**
-     * @param integer $localtimeOffset
-     */
     public function __construct(
-        Crypto $crypto,
-        TimeProviderInterface $timeProvider,
-        NonceProviderInterface $nonceProvider,
-        $localtimeOffset
+        private readonly Crypto $crypto,
+        private readonly TimeProviderInterface $timeProvider,
+        private readonly NonceProviderInterface $nonceProvider,
+        private readonly int $localtimeOffset,
     ) {
-        $this->crypto = $crypto;
-        $this->timeProvider = $timeProvider;
-        $this->nonceProvider = $nonceProvider;
-        $this->localtimeOffset = $localtimeOffset;
     }
 
-    public function createRequest(CredentialsInterface $credentials, $uri, $method, array $options = array())
-    {
-        $timestamp = isset($options['timestamp']) ? $options['timestamp'] : $this->timeProvider->createTimestamp();
-        if ($this->localtimeOffset) {
-            $timestamp += $this->localtimeOffset;
-        }
+    /**
+     * Supported options: payload, content_type (both or neither), nonce, timestamp, ext, app, dlg.
+     *
+     * @param array<string, mixed> $options
+     * @throws \InvalidArgumentException When the URI is not absolute or only one of payload/content_type is given.
+     */
+    public function createRequest(
+        CredentialsInterface $credentials,
+        string|\Stringable $uri,
+        string $method,
+        array $options = []
+    ): Request {
+        $timestamp = $this->resolveTimestamp($options);
+        ['host' => $host, 'resource' => $resource, 'port' => $port] = $this->parseUri($uri);
 
-        $parsed = parse_url($uri);
-        $host = $parsed['host'];
-        $resource = isset($parsed['path']) ? $parsed['path'] : '';
+        $nonce = Options::string($options, 'nonce') ?? $this->nonceProvider->createNonce();
 
-        if (isset($parsed['query'])) {
-            $resource .= '?'.$parsed['query'];
-        }
+        [$payload, $contentType] = Options::payload($options);
+        $hash = null !== $payload && null !== $contentType
+            ? $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType)
+            : null;
 
-        $port = isset($parsed['port']) ? $parsed['port'] : ($parsed['scheme'] === 'https' ? 443 : 80);
-
-        $nonce = isset($options['nonce']) ? $options['nonce'] : $this->nonceProvider->createNonce();
-
-        if (isset($options['payload']) || isset($options['content_type'])) {
-            if (isset($options['payload']) && isset($options['content_type'])) {
-                $payload = $options['payload'];
-                $contentType = $options['content_type'];
-                $hash = $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType);
-            } else {
-                throw new \InvalidArgumentException(
-                    "If one of 'payload' and 'content_type' are specified, both must be specified."
-                );
-            }
-        } else {
-            $payload = null;
-            $contentType = null;
-            $hash = null;
-        }
-
-        $ext = isset($options['ext']) ? $options['ext'] : null;
-        $app = isset($options['app']) ? $options['app'] : null;
-        $dlg = isset($options['dlg']) ? $options['dlg'] : null;
+        $ext = Options::string($options, 'ext');
+        $app = Options::string($options, 'app');
+        $dlg = Options::string($options, 'dlg');
 
         $artifacts = new Artifacts(
             $method,
@@ -86,11 +64,11 @@ class Client implements ClientInterface
             $dlg
         );
 
-        $attributes = array(
+        $attributes = [
             'id' => $credentials->id(),
             'ts' => $artifacts->timestamp(),
             'nonce' => $artifacts->nonce(),
-        );
+        ];
 
         if (null !== $hash) {
             $attributes['hash'] = $hash;
@@ -113,39 +91,21 @@ class Client implements ClientInterface
         return new Request(HeaderFactory::create('Authorization', $attributes), $artifacts);
     }
 
+    /**
+     * Verifies a Server-Authorization header received in a response.
+     *
+     * @param array<string, mixed> $options Supported options: payload, content_type (both or neither).
+     * @throws \InvalidArgumentException When only one of payload/content_type is given.
+     */
     public function authenticate(
         CredentialsInterface $credentials,
         Request $request,
-        $headerObjectOrString,
-        array $options = array()
-    ) {
-        $header = HeaderFactory::createFromHeaderObjectOrString(
-            'Server-Authorization',
-            $headerObjectOrString,
-            function () {
-                throw new \InvalidArgumentException(
-                    'Header must either be a string or an instance of "Dflydev\Hawk\Header\Header"'
-                );
-            }
-        );
+        Header|string $header,
+        array $options = []
+    ): bool {
+        $header = HeaderFactory::createFromHeaderObjectOrString('Server-Authorization', $header);
 
-        if (isset($options['payload']) || isset($options['content_type'])) {
-            if (isset($options['payload']) && isset($options['content_type'])) {
-                $payload = $options['payload'];
-                $contentType = $options['content_type'];
-            } else {
-                throw new \InvalidArgumentException(
-                    'If one of "payload" and "content_type" are specified, both must be specified.'
-                );
-            }
-        } else {
-            $payload = null;
-            $contentType = null;
-        }
-
-        if ($ts = $header->attribute('ts')) {
-            // @todo do something with ts
-        }
+        [$payload, $contentType] = Options::payload($options);
 
         $artifacts = new Artifacts(
             $request->artifacts()->method(),
@@ -167,7 +127,7 @@ class Client implements ClientInterface
             return false;
         }
 
-        if (!$payload) {
+        if (!$payload || null === $contentType) {
             return true;
         }
 
@@ -176,51 +136,72 @@ class Client implements ClientInterface
         }
 
         $hash = $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType);
+
         return $artifacts->hash() === $hash;
     }
 
-    public function createBewit(CredentialsInterface $credentials, $uri, $ttlSec, array $options = array())
-    {
-        $timestamp = isset($options['timestamp']) ? $options['timestamp'] : $this->timeProvider->createTimestamp();
-        if ($this->localtimeOffset) {
-            $timestamp += $this->localtimeOffset;
-        }
+    /**
+     * Supported options: timestamp, ext.
+     *
+     * @param array<string, mixed> $options
+     * @throws \InvalidArgumentException When the URI is not absolute.
+     */
+    public function createBewit(
+        CredentialsInterface $credentials,
+        string|\Stringable $uri,
+        int $ttlSec,
+        array $options = []
+    ): string {
+        $timestamp = $this->resolveTimestamp($options);
+        ['host' => $host, 'resource' => $resource, 'port' => $port] = $this->parseUri($uri);
 
-        $parsed = parse_url($uri);
-        $host = $parsed['host'];
-        $resource = isset($parsed['path']) ? $parsed['path'] : '';
-
-        if (isset($parsed['query'])) {
-            $resource .= '?'.$parsed['query'];
-        }
-
-        $port = isset($parsed['port']) ? $parsed['port'] : ($parsed['scheme'] === 'https' ? 443 : 80);
-
-        $ext = isset($options['ext']) ? $options['ext'] : null;
+        $ext = Options::string($options, 'ext');
 
         $exp = $timestamp + $ttlSec;
 
-        $artifacts = new Artifacts(
-            'GET',
-            $host,
-            $port,
-            $resource,
-            $exp,
-            '',
-            $ext
-        );
+        $artifacts = new Artifacts('GET', $host, $port, $resource, $exp, '', $ext);
 
-        $bewit = implode('\\', array(
+        $bewit = implode('\\', [
             $credentials->id(),
             $exp,
             $this->crypto->calculateMac('bewit', $credentials, $artifacts),
             $ext,
-        ));
+        ]);
 
-        return str_replace(
-            array('+', '/', '=', "\n"),
-            array('-', '_', '', ''),
-            base64_encode($bewit)
-        );
+        return rtrim(strtr(base64_encode($bewit), '+/', '-_'), '=');
+    }
+
+    /**
+     * @param array<string, mixed> $options
+     */
+    private function resolveTimestamp(array $options): int
+    {
+        $timestamp = Options::int($options, 'timestamp') ?? $this->timeProvider->createTimestamp();
+
+        return $timestamp + $this->localtimeOffset;
+    }
+
+    /**
+     * @return array{host: string, resource: string, port: int}
+     */
+    private function parseUri(string|\Stringable $uri): array
+    {
+        $uri = (string) $uri;
+        $parsed = parse_url($uri);
+
+        if (false === $parsed || !isset($parsed['host'], $parsed['scheme'])) {
+            throw new \InvalidArgumentException(sprintf('"%s" is not an absolute URI.', $uri));
+        }
+
+        $resource = $parsed['path'] ?? '';
+        if (isset($parsed['query'])) {
+            $resource .= '?' . $parsed['query'];
+        }
+
+        return [
+            'host' => $parsed['host'],
+            'resource' => $resource,
+            'port' => $parsed['port'] ?? ('https' === $parsed['scheme'] ? 443 : 80),
+        ];
     }
 }

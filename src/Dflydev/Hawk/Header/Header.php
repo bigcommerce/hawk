@@ -1,37 +1,46 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Header;
 
 class Header
 {
-    private $fieldName;
-    private $fieldValue;
-    private $attributes;
+    /** @var array<string, string> */
+    private readonly array $attributes;
 
-    public function __construct($fieldName, $fieldValue, ?array $attributes = null)
-    {
-        $this->fieldName = $fieldName;
-        $this->fieldValue = $fieldValue;
-        $this->attributes = $attributes ?: array();
+    /**
+     * @param array<string, int|string|null> $attributes
+     */
+    public function __construct(
+        private readonly string $fieldName,
+        private readonly string $fieldValue,
+        array $attributes = [],
+    ) {
+        $this->attributes = array_map(static fn (int|string|null $value): string => (string) $value, $attributes);
     }
 
-    public function fieldName()
+    public function fieldName(): string
     {
         return $this->fieldName;
     }
 
-    public function fieldValue()
+    public function fieldValue(): string
     {
         return $this->fieldValue;
     }
 
-    public function attributes(?array $keys = null)
+    /**
+     * @param list<string>|null $keys Restrict the result to these keys; null returns every attribute.
+     * @return array<string, string>
+     */
+    public function attributes(?array $keys = null): array
     {
         if (null === $keys) {
             return $this->attributes;
         }
 
-        $attributes = array();
+        $attributes = [];
         foreach ($keys as $key) {
             if (isset($this->attributes[$key])) {
                 $attributes[$key] = $this->attributes[$key];
@@ -41,10 +50,8 @@ class Header
         return $attributes;
     }
 
-    public function attribute($key)
+    public function attribute(string $key): ?string
     {
-        if (isset($this->attributes[$key])) {
-            return $this->attributes[$key];
-        }
+        return $this->attributes[$key] ?? null;
     }
 }

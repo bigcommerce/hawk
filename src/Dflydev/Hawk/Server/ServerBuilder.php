@@ -1,81 +1,94 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Server;
 
+use Dflydev\Hawk\Credentials\CredentialsInterface;
+use Dflydev\Hawk\Credentials\CredentialsProviderInterface;
 use Dflydev\Hawk\Crypto\Crypto;
+use Dflydev\Hawk\Nonce\NonceValidatorInterface;
 use Dflydev\Hawk\Time\DefaultTimeProviderFactory;
 use Dflydev\Hawk\Time\TimeProviderInterface;
 
+/**
+ * @phpstan-consistent-constructor
+ */
 class ServerBuilder
 {
-    private $crypto;
-    private $credentialsProvider;
-    private $timeProvider;
-    private $nonceValidator;
-    private $timestampSkewSec;
-    private $localtimeOffsetSec;
+    private const int DEFAULT_TIMESTAMP_SKEW_SEC = 60;
 
-    public function __construct($credentialsProvider)
+    private ?Crypto $crypto = null;
+    private ?TimeProviderInterface $timeProvider = null;
+    /** @var NonceValidatorInterface|callable(string, int|string): mixed|null */
+    private $nonceValidator = null;
+    private ?int $timestampSkewSec = null;
+    private ?int $localtimeOffsetSec = null;
+    /** @var CredentialsProviderInterface|callable(string): (CredentialsInterface|null) */
+    private $credentialsProvider;
+
+    /**
+     * @param CredentialsProviderInterface|callable(string): (CredentialsInterface|null) $credentialsProvider
+     */
+    public function __construct(CredentialsProviderInterface|callable $credentialsProvider)
     {
         $this->credentialsProvider = $credentialsProvider;
     }
 
-    public function setCrypto(Crypto $crypto)
+    public function setCrypto(Crypto $crypto): static
     {
         $this->crypto = $crypto;
 
         return $this;
     }
 
-    public function setTimeProvider(TimeProviderInterface $timeProvider)
+    public function setTimeProvider(TimeProviderInterface $timeProvider): static
     {
         $this->timeProvider = $timeProvider;
 
         return $this;
     }
 
-    public function setNonceValidator($nonceValidator)
+    /**
+     * @param NonceValidatorInterface|callable(string, int|string): mixed $nonceValidator
+     */
+    public function setNonceValidator(NonceValidatorInterface|callable $nonceValidator): static
     {
         $this->nonceValidator = $nonceValidator;
 
         return $this;
     }
 
-    public function setTimestampSkewSec($timestampSkewSec = null)
+    public function setTimestampSkewSec(?int $timestampSkewSec = null): static
     {
         $this->timestampSkewSec = $timestampSkewSec;
 
         return $this;
     }
 
-    public function setLocaltimeOffsetSec($localtimeOffsetSec = null)
+    public function setLocaltimeOffsetSec(?int $localtimeOffsetSec = null): static
     {
         $this->localtimeOffsetSec = $localtimeOffsetSec;
 
         return $this;
     }
 
-    public function build()
+    public function build(): Server
     {
-        $crypto = $this->crypto ?: new Crypto;
-        $timeProvider = $this->timeProvider ?: DefaultTimeProviderFactory::create();
-        $nonceValidator = $this->nonceValidator ?: function ($nonce, $timestamp) {
-            return true;
-        };
-        $timestampSkewSec = $this->timestampSkewSec ?: 60;
-        $localtimeOffsetSec = $this->localtimeOffsetSec ?: 0;
-
         return new Server(
-            $crypto,
+            $this->crypto ?? new Crypto(),
             $this->credentialsProvider,
-            $timeProvider,
-            $nonceValidator,
-            $timestampSkewSec,
-            $localtimeOffsetSec
+            $this->timeProvider ?? DefaultTimeProviderFactory::create(),
+            $this->nonceValidator ?? static fn (string $nonce, int|string $timestamp): bool => true,
+            $this->timestampSkewSec ?: self::DEFAULT_TIMESTAMP_SKEW_SEC,
+            $this->localtimeOffsetSec ?? 0
         );
     }
 
-    public static function create($credentialsProvider)
+    /**
+     * @param CredentialsProviderInterface|callable(string): (CredentialsInterface|null) $credentialsProvider
+     */
+    public static function create(CredentialsProviderInterface|callable $credentialsProvider): static
     {
         return new static($credentialsProvider);
     }
