@@ -1,15 +1,13 @@
 <?php
 
-namespace Dflydev\Hawk\Nonce;
+declare(strict_types=1);
 
-use RandomLib\Factory;
+namespace Dflydev\Hawk\Nonce;
 
 class DefaultNonceProviderFactory
 {
-    public static function create()
+    public static function create(): NonceProviderInterface
     {
-        $factory = new Factory;
-
-        return new NonceProvider($factory->getLowStrengthGenerator());
+        return new NonceProvider();
     }
 }

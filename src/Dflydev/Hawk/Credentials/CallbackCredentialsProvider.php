@@ -1,18 +1,24 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Credentials;
 
 class CallbackCredentialsProvider implements CredentialsProviderInterface
 {
+    /** @var callable(string): (CredentialsInterface|null) */
     private $callback;
 
-    public function __construct($callback)
+    /**
+     * @param callable(string): (CredentialsInterface|null) $callback
+     */
+    public function __construct(callable $callback)
     {
         $this->callback = $callback;
     }
 
-    public function loadCredentialsById($id)
+    public function loadCredentialsById(string $id): ?CredentialsInterface
     {
-        return call_user_func($this->callback, $id);
+        return ($this->callback)($id);
     }
 }

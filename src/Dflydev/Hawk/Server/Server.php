@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Server;
 
 use Dflydev\Hawk\Credentials\CallbackCredentialsProvider;
@@ -7,6 +9,7 @@ use Dflydev\Hawk\Credentials\CredentialsInterface;
 use Dflydev\Hawk\Credentials\CredentialsProviderInterface;
 use Dflydev\Hawk\Crypto\Artifacts;
 use Dflydev\Hawk\Crypto\Crypto;
+use Dflydev\Hawk\Crypto\Options;
 use Dflydev\Hawk\Header\Header;
 use Dflydev\Hawk\Header\HeaderFactory;
 use Dflydev\Hawk\Nonce\CallbackNonceValidator;
@@ -15,80 +18,64 @@ use Dflydev\Hawk\Time\TimeProviderInterface;
 
 class Server implements ServerInterface
 {
-    private $crypto;
-    private $credentialsProvider;
-    private $timeProvider;
-    private $nonceValidator;
-    private $timestampSkewSec;
-    private $localtimeOffsetSec;
+    private readonly CredentialsProviderInterface $credentialsProvider;
+    private readonly NonceValidatorInterface $nonceValidator;
 
+    /**
+     * @param CredentialsProviderInterface|callable(string): (CredentialsInterface|null) $credentialsProvider
+     * @param NonceValidatorInterface|callable(string, int|string): mixed $nonceValidator
+     */
     public function __construct(
-        Crypto $crypto,
-        $credentialsProvider,
-        TimeProviderInterface $timeProvider,
-        $nonceValidator,
-        $timestampSkewSec,
-        $localtimeOffsetSec
+        private readonly Crypto $crypto,
+        CredentialsProviderInterface|callable $credentialsProvider,
+        private readonly TimeProviderInterface $timeProvider,
+        NonceValidatorInterface|callable $nonceValidator,
+        private readonly int $timestampSkewSec,
+        private readonly int $localtimeOffsetSec,
     ) {
-        if (!$credentialsProvider instanceof CredentialsProviderInterface) {
-            if (is_callable($credentialsProvider)) {
-                $credentialsProvider = new CallbackCredentialsProvider($credentialsProvider);
-            } else {
-                throw new \InvalidArgumentException(
-                    "Credentials provider must implement CredentialsProviderInterface or must be callable"
-                );
-            }
-        }
+        $this->credentialsProvider = $credentialsProvider instanceof CredentialsProviderInterface
+            ? $credentialsProvider
+            : new CallbackCredentialsProvider($credentialsProvider);
 
-        if (!$nonceValidator instanceof NonceValidatorInterface) {
-            if (is_callable($nonceValidator)) {
-                $nonceValidator = new CallbackNonceValidator($nonceValidator);
-            } else {
-                throw new \InvalidArgumentException(
-                    "Nonce validator must implement NonceValidatorInterface or must be callable"
-                );
-            }
-        }
-
-        $this->crypto = $crypto;
-        $this->credentialsProvider = $credentialsProvider;
-        $this->timeProvider = $timeProvider;
-        $this->nonceValidator = $nonceValidator;
-        $this->timestampSkewSec = $timestampSkewSec;
-        $this->localtimeOffsetSec = $localtimeOffsetSec;
+        $this->nonceValidator = $nonceValidator instanceof NonceValidatorInterface
+            ? $nonceValidator
+            : new CallbackNonceValidator($nonceValidator);
     }
 
     public function authenticate(
-        $method,
-        $host,
-        $port,
-        $resource,
-        $contentType = null,
-        $payload = null,
-        $headerObjectOrString = null
-    ) {
-        if (null === $headerObjectOrString) {
-            throw new UnauthorizedException("Missing Authorization header");
+        string $method,
+        string $host,
+        int $port,
+        string $resource,
+        ?string $contentType = null,
+        ?string $payload = null,
+        Header|string|null $header = null
+    ): Response {
+        if (null === $header) {
+            throw new UnauthorizedException('Missing Authorization header');
         }
 
-        $header = HeaderFactory::createFromHeaderObjectOrString(
-            'Authorization',
-            $headerObjectOrString,
-            function () {
-                throw new UnauthorizedException("Invalid Authorization header");
-            }
-        );
+        $header = HeaderFactory::createFromHeaderObjectOrString('Authorization', $header);
 
         // Measure now before any other processing
         $now = $this->timeProvider->createTimestamp() + $this->localtimeOffsetSec;
+
+        $id = $header->attribute('id');
+        $timestamp = $header->attribute('ts');
+        $nonce = $header->attribute('nonce');
+        $mac = $header->attribute('mac');
+
+        if (null === $id || null === $timestamp || null === $nonce || null === $mac) {
+            throw new UnauthorizedException('Missing attributes');
+        }
 
         $artifacts = new Artifacts(
             $method,
             $host,
             $port,
             $resource,
-            $header->attribute('ts'),
-            $header->attribute('nonce'),
+            $timestamp,
+            $nonce,
             $header->attribute('ext'),
             $payload,
             $contentType,
@@ -97,71 +84,64 @@ class Server implements ServerInterface
             $header->attribute('dlg')
         );
 
-        foreach (array('id', 'ts', 'nonce', 'mac') as $requiredAttribute) {
-            if (null === $header->attribute($requiredAttribute)) {
-                throw new UnauthorizedException('Missing attributes');
-            }
+        $credentials = $this->credentialsProvider->loadCredentialsById($id);
+        if (null === $credentials) {
+            throw new UnauthorizedException('Unknown credentials');
         }
-
-        $credentials = $this->credentialsProvider->loadCredentialsById($header->attribute('id'));
 
         $calculatedMac = $this->crypto->calculateMac('header', $credentials, $artifacts);
 
-        if (!$this->crypto->fixedTimeComparison($calculatedMac, $header->attribute('mac'))) {
+        if (!$this->crypto->fixedTimeComparison($calculatedMac, $mac)) {
             throw new UnauthorizedException('Bad MAC');
         }
 
-        if (null !== $artifacts->payload()) {
-            if (null === $artifacts->hash()) {
+        if (null !== $payload) {
+            $hash = $artifacts->hash();
+            if (null === $hash) {
                 // Should this ever happen? Difficult to get a this far if
                 // hash is missing as the MAC will probably be wrong anyway.
                 throw new UnauthorizedException('Missing required payload hash');
             }
 
             $calculatedHash = $this->crypto->calculatePayloadHash(
-                $artifacts->payload(),
+                $payload,
                 $credentials->algorithm(),
-                $artifacts->contentType()
+                $contentType ?? ''
             );
 
-            if (!$this->crypto->fixedTimeComparison($calculatedHash, $artifacts->hash())) {
+            if (!$this->crypto->fixedTimeComparison($calculatedHash, $hash)) {
                 throw new UnauthorizedException('Bad payload hash');
             }
         }
 
-        if (!$this->nonceValidator->validateNonce($artifacts->nonce(), $artifacts->timestamp())) {
+        if (!$this->nonceValidator->validateNonce($nonce, $timestamp)) {
             throw new UnauthorizedException('Invalid nonce');
         }
 
-        if (abs($header->attribute('ts') - $now) > $this->timestampSkewSec) {
+        if (abs((int) $timestamp - $now) > $this->timestampSkewSec) {
             $ts = $this->timeProvider->createTimestamp() + $this->localtimeOffsetSec;
             $tsm = $this->crypto->calculateTsMac($ts, $credentials);
 
-            throw new UnauthorizedException('Stale timestamp', array('ts' => $ts, 'tsm' => $tsm));
+            throw new UnauthorizedException('Stale timestamp', ['ts' => $ts, 'tsm' => $tsm]);
         }
 
         return new Response($credentials, $artifacts);
     }
 
-    public function createHeader(CredentialsInterface $credentials, Artifacts $artifacts, array $options = array())
+    /**
+     * Supported options: payload, content_type (both or neither), ext.
+     *
+     * @param array<string, mixed> $options
+     * @throws \InvalidArgumentException When only one of payload/content_type is given.
+     */
+    public function createHeader(CredentialsInterface $credentials, Artifacts $artifacts, array $options = []): Header
     {
-        if (isset($options['payload']) || isset($options['content_type'])) {
-            if (isset($options['payload']) && isset($options['content_type'])) {
-                $payload = $options['payload'];
-                $contentType = $options['content_type'];
-                $hash = $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType);
-            } else {
-                throw new \InvalidArgumentException(
-                    "If one of 'payload' and 'content_type' are specified, both must be specified."
-                );
-            }
-        } else {
-            $payload = null;
-            $contentType = null;
-            $hash = null;
-        }
+        [$payload, $contentType] = Options::payload($options);
+        $hash = null !== $payload && null !== $contentType
+            ? $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType)
+            : null;
 
-        $ext = isset($options['ext']) ? $options['ext'] : null;
+        $ext = Options::string($options, 'ext');
 
         $responseArtifacts = new Artifacts(
             $artifacts->method(),
@@ -178,11 +158,11 @@ class Server implements ServerInterface
             $artifacts->dlg()
         );
 
-        $attributes = array(
+        $attributes = [
             'mac' => $this->crypto->calculateMac('response', $credentials, $responseArtifacts),
-        );
+        ];
 
-        if ($hash !== null) {
+        if (null !== $hash) {
             $attributes['hash'] = $hash;
         }
 
@@ -195,66 +175,49 @@ class Server implements ServerInterface
 
     public function authenticatePayload(
         CredentialsInterface $credentials,
-        $payload,
-        $contentType,
-        $hash
-    ) {
+        string $payload,
+        string $contentType,
+        string $hash
+    ): bool {
         $calculatedHash = $this->crypto->calculatePayloadHash($payload, $credentials->algorithm(), $contentType);
 
         return $this->crypto->fixedTimeComparison($calculatedHash, $hash);
     }
 
-    public function authenticateBewit(
-        $host,
-        $port,
-        $resource
-    ) {
+    public function authenticateBewit(string $host, int $port, string $resource): Response
+    {
         // Measure now before any other processing
         $now = $this->timeProvider->createTimestamp() + $this->localtimeOffsetSec;
 
-        if (!preg_match(
-            '/^(\/.*)([\?&])bewit\=([^&$]*)(?:&(.+))?$/',
-            $resource,
-            $resourceParts
-        )) {
-            // TODO: Should this do something else?
-            throw new UnauthorizedException('Malformed resource or does not contan bewit');
+        if (!preg_match('/^(\/.*)([\?&])bewit\=([^&$]*)(?:&(.+))?$/', $resource, $resourceParts)) {
+            throw new UnauthorizedException('Malformed resource or does not contain bewit');
         }
 
-        $bewit = base64_decode(str_replace(
-            array('-', '_', '', ''),
-            array('+', '/', '=', "\n"),
-            $resourceParts[3]
-        ));
+        $bewit = base64_decode(strtr($resourceParts[3], '-_', '+/'));
+        $bewitParts = explode('\\', $bewit);
+        if (4 !== count($bewitParts)) {
+            throw new UnauthorizedException('Malformed bewit');
+        }
 
-        list ($id, $exp, $mac, $ext) = explode('\\', $bewit);
+        [$id, $exp, $mac, $ext] = $bewitParts;
 
-        if ($exp < $now) {
+        if ((int) $exp < $now) {
             throw new UnauthorizedException('Access expired');
         }
 
         $resource = $resourceParts[1];
         if (isset($resourceParts[4])) {
-            $resource .= $resourceParts[2].$resourceParts[4];
+            $resource .= $resourceParts[2] . $resourceParts[4];
         }
 
-        $artifacts = new Artifacts(
-            'GET',
-            $host,
-            $port,
-            $resource,
-            $exp,
-            '',
-            $ext
-        );
+        $artifacts = new Artifacts('GET', $host, $port, $resource, $exp, '', $ext);
 
         $credentials = $this->credentialsProvider->loadCredentialsById($id);
+        if (null === $credentials) {
+            throw new UnauthorizedException('Unknown credentials');
+        }
 
-        $calculatedMac = $this->crypto->calculateMac(
-            'bewit',
-            $credentials,
-            $artifacts
-        );
+        $calculatedMac = $this->crypto->calculateMac('bewit', $credentials, $artifacts);
 
         if (!$this->crypto->fixedTimeComparison($calculatedMac, $mac)) {
             throw new UnauthorizedException('Bad MAC');

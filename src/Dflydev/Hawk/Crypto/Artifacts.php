@@ -1,106 +1,86 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Crypto;
 
 class Artifacts
 {
-    private $method;
-    private $host;
-    private $port;
-    private $resource;
-    private $timestamp;
-    private $nonce;
-    private $ext;
-    private $payload;
-    private $contentType;
-    private $hash;
-    private $app;
-    private $dlg;
-
+    /**
+     * @param int|string $timestamp Kept exactly as received so that signatures verify against the sender's value.
+     */
     public function __construct(
-        $method,
-        $host,
-        $port,
-        $resource,
-        $timestamp,
-        $nonce,
-        $ext = null,
-        $payload = null,
-        $contentType = null,
-        $hash = null,
-        $app = null,
-        $dlg = null
+        private readonly string $method,
+        private readonly string $host,
+        private readonly int $port,
+        private readonly string $resource,
+        private readonly int|string $timestamp,
+        private readonly string $nonce,
+        private readonly ?string $ext = null,
+        private readonly ?string $payload = null,
+        private readonly ?string $contentType = null,
+        private readonly ?string $hash = null,
+        private readonly ?string $app = null,
+        private readonly ?string $dlg = null,
     ) {
-        $this->method = $method;
-        $this->host = $host;
-        $this->port = $port;
-        $this->resource = $resource;
-        $this->timestamp = $timestamp;
-        $this->nonce = $nonce;
-        $this->ext = $ext;
-        $this->payload = $payload;
-        $this->contentType = $contentType;
-        $this->hash = $hash;
-        $this->app = $app;
-        $this->dlg = $dlg;
     }
 
-    public function timestamp()
+    public function timestamp(): int|string
     {
         return $this->timestamp;
     }
 
-    public function nonce()
+    public function nonce(): string
     {
         return $this->nonce;
     }
 
-    public function ext()
+    public function ext(): ?string
     {
         return $this->ext;
     }
 
-    public function payload()
+    public function payload(): ?string
     {
         return $this->payload;
     }
 
-    public function contentType()
+    public function contentType(): ?string
     {
         return $this->contentType;
     }
 
-    public function hash()
+    public function hash(): ?string
     {
         return $this->hash;
     }
 
-    public function app()
+    public function app(): ?string
     {
         return $this->app;
     }
 
-    public function dlg()
+    public function dlg(): ?string
     {
         return $this->dlg;
     }
 
-    public function resource()
+    public function resource(): string
     {
         return $this->resource;
     }
 
-    public function host()
+    public function host(): string
     {
         return $this->host;
     }
 
-    public function port()
+    public function port(): int
     {
         return $this->port;
     }
 
-    public function method()
+    public function method(): string
     {
         return $this->method;
     }

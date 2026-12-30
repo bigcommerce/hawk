@@ -1,17 +1,16 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Time;
 
 class ConstantTimeProvider implements TimeProviderInterface
 {
-    private $time;
-
-    public function __construct($time)
+    public function __construct(private readonly int $time)
     {
-        $this->time = $time;
     }
 
-    public function createTimestamp()
+    public function createTimestamp(): int
     {
         return $this->time;
     }

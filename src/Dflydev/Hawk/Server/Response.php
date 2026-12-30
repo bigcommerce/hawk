@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Server;
 
 use Dflydev\Hawk\Credentials\CredentialsInterface;
@@ -7,21 +9,18 @@ use Dflydev\Hawk\Crypto\Artifacts;
 
 class Response
 {
-    private $credentials;
-    private $artifacts;
-
-    public function __construct(CredentialsInterface $credentials, Artifacts $artifacts)
-    {
-        $this->credentials = $credentials;
-        $this->artifacts = $artifacts;
+    public function __construct(
+        private readonly CredentialsInterface $credentials,
+        private readonly Artifacts $artifacts,
+    ) {
     }
 
-    public function credentials()
+    public function credentials(): CredentialsInterface
     {
         return $this->credentials;
     }
 
-    public function artifacts()
+    public function artifacts(): Artifacts
     {
         return $this->artifacts;
     }

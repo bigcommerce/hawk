@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Client;
 
 use Dflydev\Hawk\Crypto\Artifacts;
@@ -7,21 +9,18 @@ use Dflydev\Hawk\Header\Header;
 
 class Request
 {
-    private $header;
-    private $artifacts;
-
-    public function __construct(Header $header, Artifacts $artifacts)
-    {
-        $this->header = $header;
-        $this->artifacts = $artifacts;
+    public function __construct(
+        private readonly Header $header,
+        private readonly Artifacts $artifacts,
+    ) {
     }
 
-    public function header()
+    public function header(): Header
     {
         return $this->header;
     }
 
-    public function artifacts()
+    public function artifacts(): Artifacts
     {
         return $this->artifacts;
     }

@@ -1,35 +1,42 @@
 <?php
 
+declare(strict_types=1);
+
 namespace Dflydev\Hawk\Header;
 
 class HeaderParser
 {
-    public static function parseFieldValue($fieldValue, ?array $requiredKeys = null)
+    /**
+     * @param list<string>|null $requiredKeys
+     * @return array<string, string>
+     * @throws NotHawkAuthorizationException
+     * @throws FieldValueParserException
+     */
+    public static function parseFieldValue(string $fieldValue, ?array $requiredKeys = null): array
     {
         if (!str_starts_with($fieldValue, 'Hawk')) {
-            throw new NotHawkAuthorizationException;
+            throw new NotHawkAuthorizationException();
         }
 
-        $attributes = array();
-        $fieldValue = substr($fieldValue, 5);
-        foreach (explode(', ', $fieldValue) as $part) {
+        $attributes = [];
+        foreach (explode(', ', substr($fieldValue, 5)) as $part) {
             $equalsPos = strpos($part, '=');
-            $key = substr($part, 0, $equalsPos);
-            $value = substr($part, $equalsPos + 1);
-            $attributes[$key] = trim($value, '"');
+            if (false === $equalsPos) {
+                throw new FieldValueParserException('Field value contains an attribute without a value');
+            }
+
+            $attributes[substr($part, 0, $equalsPos)] = trim(substr($part, $equalsPos + 1), '"');
         }
 
         if (null !== $requiredKeys) {
-            $missingKeys = array();
-            foreach ($requiredKeys as $requiredKey) {
-                if (!isset($attributes[$requiredKey])) {
-                    $missingKeys[] = $requiredKey;
-                }
-            }
+            $missingKeys = array_filter(
+                $requiredKeys,
+                static fn (string $requiredKey): bool => !isset($attributes[$requiredKey])
+            );
 
-            if (count($missingKeys)) {
+            if ([] !== $missingKeys) {
                 throw new FieldValueParserException(
-                    "Field value was missing the following required key(s): ".implode(', ', $missingKeys)
+                    'Field value was missing the following required key(s): ' . implode(', ', $missingKeys)
                 );
             }
         }
