@@ -2,22 +2,26 @@
 
 namespace Dflydev\Hawk\Nonce;
 
-use RandomLib\Generator;
-
+/**
+ * Generates random alphanumeric nonces using PHP's CSPRNG (random_int()).
+ */
 class NonceProvider implements NonceProviderInterface
 {
-    private $generator;
+    private const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
 
-    public function __construct(Generator $generator)
+    public function __construct(private readonly int $length = 32)
     {
-        $this->generator = $generator;
     }
 
     public function createNonce(): string
     {
-        return $this->generator->generateString(
-            32,
-            'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'
-        );
+        $max = strlen(self::ALPHABET) - 1;
+        $nonce = '';
+
+        for ($i = 0; $i < $this->length; $i++) {
+            $nonce .= self::ALPHABET[random_int(0, $max)];
+        }
+
+        return $nonce;
     }
 }
