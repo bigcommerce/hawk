@@ -1,0 +1,12 @@
+{
+  "packages": [],
+  "includes": {
+    "include/all$dfac9284744786efbaa682ab63c5c4c2eb2ddb2d.json": {
+      "sha1": "dfac9284744786efbaa682ab63c5c4c2eb2ddb2d"
+    }
+  },
+  "metadata-url": "/bigcommerce/hawk/composer/p2/%package%.json",
+  "available-packages": [
+    "bigcommerce/hawk"
+  ]
+}
