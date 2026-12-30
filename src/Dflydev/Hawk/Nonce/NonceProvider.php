@@ -13,7 +13,7 @@ class NonceProvider implements NonceProviderInterface
         $this->generator = $generator;
     }
 
-    public function createNonce()
+    public function createNonce(): string
     {
         return $this->generator->generateString(
             32,

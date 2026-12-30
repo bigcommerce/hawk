@@ -8,24 +8,24 @@ class Credentials implements CredentialsInterface
     private $algorithm;
     private $id;
 
-    public function __construct($key, $algorithm = 'sha256', $id = null)
+    public function __construct(string $key, string $algorithm = 'sha256', ?string $id = null)
     {
         $this->key = $key;
         $this->algorithm = $algorithm;
         $this->id = $id;
     }
 
-    public function id()
+    public function id(): ?string
     {
         return $this->id;
     }
 
-    public function key()
+    public function key(): string
     {
         return $this->key;
     }
 
-    public function algorithm()
+    public function algorithm(): string
     {
         return $this->algorithm;
     }
