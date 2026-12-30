@@ -6,12 +6,12 @@ class CallbackCredentialsProvider implements CredentialsProviderInterface
 {
     private $callback;
 
-    public function __construct($callback)
+    public function __construct(callable $callback)
     {
         $this->callback = $callback;
     }
 
-    public function loadCredentialsById($id)
+    public function loadCredentialsById(string $id): ?CredentialsInterface
     {
         return call_user_func($this->callback, $id);
     }

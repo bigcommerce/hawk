@@ -6,12 +6,12 @@ class ConstantTimeProvider implements TimeProviderInterface
 {
     private $time;
 
-    public function __construct($time)
+    public function __construct(int $time)
     {
         $this->time = $time;
     }
 
-    public function createTimestamp()
+    public function createTimestamp(): int
     {
         return $this->time;
     }

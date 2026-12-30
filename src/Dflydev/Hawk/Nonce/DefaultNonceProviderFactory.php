@@ -6,7 +6,7 @@ use RandomLib\Factory;
 
 class DefaultNonceProviderFactory
 {
-    public static function create()
+    public static function create(): NonceProviderInterface
     {
         $factory = new Factory;
 
